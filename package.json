@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "node --watch --env-file=.env src/servidor.js",
     "start": "node src/servidor.js",
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "node --check src/servidor.js src/composicion.js && find src tests -name \"*.js\" -print0 | xargs -0 -n1 node --check"
   },
   "dependencies": {
     "express": "^5.1.0"

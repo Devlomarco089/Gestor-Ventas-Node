@@ -13,5 +13,9 @@ export function crearRepositorioVentasMemoria() {
     listar() {
       return [...ventas.values()];
     },
+
+    listarPorCajero(cajeroId) {
+      return [...ventas.values()].filter((venta) => venta.cajeroId === cajeroId);
+    },
   };
 }
