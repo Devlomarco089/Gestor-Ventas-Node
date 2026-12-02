@@ -19,6 +19,8 @@ const logLevel = (process.env.LOG_LEVEL ?? 'info').trim().toLowerCase();
 const logSilencioso =
   (process.env.LOG_SILENT ?? '').trim().toLowerCase() === 'true' ||
   process.env.NODE_TEST_CONTEXT !== undefined;
+const djangoWebhookUrl = (process.env.DJANGO_WEBHOOK_URL ?? '').trim();
+const djangoWebhookSecret = (process.env.DJANGO_WEBHOOK_SECRET ?? '').trim();
 
 export const config = {
   port,
@@ -33,4 +35,6 @@ export const config = {
   databaseUrl,
   logLevel,
   logSilencioso,
+  djangoWebhookUrl,
+  djangoWebhookSecret,
 };

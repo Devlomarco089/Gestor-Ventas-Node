@@ -18,6 +18,7 @@ import { crearRepositorioProductosMemoria } from './infra/memoria/repositorioPro
 import { crearRepositorioVentasMemoria } from './infra/memoria/repositorioVentasMemoria.js';
 import { crearRepositorioTokensRevocadosMemoria } from './infra/memoria/repositorioTokensRevocadosMemoria.js';
 import { crearRelojSistema } from './infra/reloj.js';
+import { crearNotificadorVentas } from './infra/integraciones/webhookVentas.js';
 
 function crearReposMemoria() {
   return {
@@ -133,10 +134,23 @@ export function crearComposicion(opciones = {}) {
     return depsResueltas;
   }
 
+  const notificador = crearNotificadorVentas({ config: cfg });
   return {
     abrirCaja: async (datos) => abrirCaja(await deps(), datos),
-    registrarVenta: async (datos) => registrarVenta(await deps(), datos),
-    anularVenta: async (datos) => anularVenta(await deps(), datos),
+    registrarVenta: async (datos) => {
+      const r = await registrarVenta(await deps(), datos);
+      if (!r.replay) void notificador.ventaCreada(r.venta);
+      return r;
+    },
+    anularVenta: async (datos) => {
+      const d = await deps();
+      const r = await anularVenta(d, datos);
+      if (!r.replay) {
+        const venta = await d.repositorioVentas.obtenerPorId(datos.ventaId);
+        void notificador.ventaAnulada(venta, r.anulacion);
+      }
+      return r;
+    },
     cerrarCaja: async (datos) => cerrarCaja(await deps(), datos),
     obtenerCajaActual: async (datos) => obtenerCajaActual(await deps(), datos),
     obtenerVenta: async (datos) => obtenerVenta(await deps(), datos),
