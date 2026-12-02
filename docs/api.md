@@ -90,10 +90,26 @@ Respuesta `200`:
 
 Credenciales inválidas: `401 NoAutenticado`.
 
+### `GET /auth/me`
+Requiere autenticación. Devuelve `{ usuario, auth }`.
+
+### `POST /auth/logout`
+Requiere autenticación Bearer. Revoca el token actual (jti). Responde `204`.
+
 ## Productos
 
 ### `GET /productos`
-Roles: `cajero`, `supervisor`. Lista productos disponibles.
+Roles: `cajero`, `supervisor`. Lista productos disponibles. Soporta `?limit=&offset=`.
+
+### `POST /productos`
+Rol: `supervisor`. Crea un producto.
+
+```json
+{ "id": "prod-99", "nombre": "Nuevo", "precioCentavos": 1000, "stock": 10 }
+```
+
+### `PATCH /productos/:id`
+Rol: `supervisor`. Actualiza campos parciales (`nombre`, `precioCentavos`, `stock`).
 
 ## Cajas
 
@@ -128,6 +144,7 @@ Responde `201` con la venta. Repetición idempotente: mismo body + misma clave =
 ### `GET /ventas`
 - `cajero`: lista sus propias ventas.
 - `supervisor`: lista todas las ventas.
+- Soporta `?limit=&offset=` (default 50, máx 200).
 
 ### `GET /ventas/:id`
 Rol: `cajero`. Solo puede ver ventas propias; si no, `404 VentaNoEncontrada`.
@@ -144,3 +161,7 @@ Cuerpo:
 Efectos: restituye stock, registra movimiento de anulación por cada pago en la caja de la venta y guarda la anulación. La venta original no se modifica.
 
 Responde `201` con la anulación. Errores relevantes: `403 SinPermiso`, `404 VentaNoEncontrada`, `409 VentaYaAnulada`, `409 CajaNoAbierta`, `400 SolicitudInvalida`.
+
+## Persistencia
+
+Configurar `PERSISTENCIA=memoria|sqlite|postgres`. Para postgres usar `DATABASE_URL` y tener instalado `pg`.
