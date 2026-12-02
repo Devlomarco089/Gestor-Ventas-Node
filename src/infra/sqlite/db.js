@@ -52,6 +52,10 @@ export function crearDbSqlite(path) {
       cantidad_minima INTEGER,
       porcentaje_bp INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS tokens_revocados (
+      jti TEXT PRIMARY KEY,
+      exp INTEGER NOT NULL
+    );
   `);
   return db;
 }

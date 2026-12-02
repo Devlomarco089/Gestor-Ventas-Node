@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 function base64url(valor) {
   return Buffer.from(valor).toString('base64url');
@@ -17,6 +17,7 @@ export function emitirToken({ usuario, secret, ttlSeconds, ahora = new Date() })
   const payload = {
     sub: usuario.id,
     rol: usuario.rol,
+    jti: randomUUID(),
     iat: emitidoEn,
     exp: emitidoEn + ttlSeconds,
   };

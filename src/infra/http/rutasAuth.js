@@ -20,10 +20,10 @@ function obtenerUsuariosConfigurados() {
   ];
 }
 
-export function crearRutasAuth({ config, reloj }) {
+export function crearRutasAuth({ config, reloj, autenticacion, revocarToken }) {
   const router = Router();
 
-  router.post('/login', (req, res, next) => {
+  router.post('/login', (req, _res, next) => {
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       next(new ErrorHttp(400, 'SolicitudInvalida', 'El cuerpo debe ser un objeto JSON.'));
@@ -51,13 +51,30 @@ export function crearRutasAuth({ config, reloj }) {
       ahora: reloj.ahora(),
     });
 
-    res.json({
+    _res.json({
       token,
       tipo: 'Bearer',
       expiraEnSegundos: config.authTokenTtlSeconds,
       usuario: { id: usuario.id, rol: usuario.rol },
     });
   });
+
+  if (autenticacion) {
+    router.get('/me', autenticacion, (req, res) => {
+      res.json({ usuario: req.usuario, auth: { tipo: req.auth?.tipo ?? 'desconocido' } });
+    });
+
+    router.post('/logout', autenticacion, async (req, res, next) => {
+      try {
+        if (req.auth?.tipo === 'bearer' && req.auth.jti && revocarToken) {
+          await revocarToken(req.auth.jti, req.auth.exp);
+        }
+        res.status(204).end();
+      } catch (e) {
+        next(e);
+      }
+    });
+  }
 
   return router;
 }

@@ -1,8 +1,8 @@
 import { ErrorHttp } from './errores.js';
 import { verificarToken } from '../auth/tokens.js';
 
-export function crearAutenticacion({ config, reloj }) {
-  return function autenticacion(req, _res, next) {
+export function crearAutenticacion({ config, reloj, estaRevocado }) {
+  return async function autenticacion(req, _res, next) {
     const auth = req.get('Authorization');
 
     if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
@@ -21,8 +21,13 @@ export function crearAutenticacion({ config, reloj }) {
         return;
       }
 
+      if (estaRevocado && (await estaRevocado(resultado.payload.jti))) {
+        next(new ErrorHttp(401, 'NoAutenticado', 'El token fue revocado.'));
+        return;
+      }
+
       req.usuario = resultado.usuario;
-      req.auth = { tipo: 'bearer' };
+      req.auth = { tipo: 'bearer', jti: resultado.payload.jti, exp: resultado.payload.exp };
       next();
       return;
     }

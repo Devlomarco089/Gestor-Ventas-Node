@@ -14,6 +14,11 @@ const permitirHeadersLegado =
   (process.env.AUTH_LEGACY_HEADERS ?? 'true').trim().toLowerCase() !== 'false';
 const persistencia = (process.env.PERSISTENCIA ?? 'memoria').trim().toLowerCase();
 const sqlitePath = process.env.SQLITE_PATH?.trim() || './data/gestor-ventas.db';
+const databaseUrl = process.env.DATABASE_URL?.trim() || '';
+const logLevel = (process.env.LOG_LEVEL ?? 'info').trim().toLowerCase();
+const logSilencioso =
+  (process.env.LOG_SILENT ?? '').trim().toLowerCase() === 'true' ||
+  process.env.NODE_TEST_CONTEXT !== undefined;
 
 export const config = {
   port,
@@ -25,4 +30,7 @@ export const config = {
   permitirHeadersLegado,
   persistencia,
   sqlitePath,
+  databaseUrl,
+  logLevel,
+  logSilencioso,
 };

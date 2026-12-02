@@ -30,6 +30,17 @@ function serializarAnulacion(anulacion) {
   };
 }
 
+function parsearPaginacion(query) {
+  const limitRaw = query.limit;
+  const offsetRaw = query.offset;
+  const limit = limitRaw === undefined ? 50 : Number(limitRaw);
+  const offset = offsetRaw === undefined ? 0 : Number(offsetRaw);
+  return {
+    limit: Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 50,
+    offset: Number.isInteger(offset) && offset >= 0 ? offset : 0,
+  };
+}
+
 export function crearRutasVentas({ registrarVenta, obtenerVenta, anularVenta, listarVentas }) {
   const router = Router();
 
@@ -55,7 +66,8 @@ export function crearRutasVentas({ registrarVenta, obtenerVenta, anularVenta, li
       res.status(501).json({ error: { codigo: 'NoImplementado', mensaje: 'Listado no disponible.' } });
       return;
     }
-    const ventas = await listarVentas({ usuario: req.usuario });
+    const { limit, offset } = parsearPaginacion(req.query);
+    const ventas = await listarVentas({ usuario: req.usuario, limit, offset });
     res.json(ventas.map(serializarVenta));
   });
 

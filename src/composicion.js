@@ -16,6 +16,7 @@ import { crearRepositorioDescuentosMemoria } from './infra/memoria/repositorioDe
 import { crearRepositorioCajasMemoria } from './infra/memoria/repositorioCajasMemoria.js';
 import { crearRepositorioProductosMemoria } from './infra/memoria/repositorioProductosMemoria.js';
 import { crearRepositorioVentasMemoria } from './infra/memoria/repositorioVentasMemoria.js';
+import { crearRepositorioTokensRevocadosMemoria } from './infra/memoria/repositorioTokensRevocadosMemoria.js';
 import { crearRelojSistema } from './infra/reloj.js';
 
 function crearReposMemoria() {
@@ -28,6 +29,7 @@ function crearReposMemoria() {
     repositorioAnulaciones: crearRepositorioAnulacionesMemoria(),
     almacenIdempotencia: crearAlmacenIdempotenciaMemoria(),
     repositorioDescuentos: crearRepositorioDescuentosMemoria(reglasDescuentoSemilla),
+    repositorioTokensRevocados: crearRepositorioTokensRevocadosMemoria(),
   };
 }
 
@@ -39,6 +41,7 @@ async function crearReposSqlite(cfg = config) {
   const { crearRepositorioAnulacionesSqlite } = await import('./infra/sqlite/repositorioAnulacionesSqlite.js');
   const { crearAlmacenIdempotenciaSqlite } = await import('./infra/sqlite/almacenIdempotenciaSqlite.js');
   const { crearRepositorioDescuentosSqlite } = await import('./infra/sqlite/repositorioDescuentosSqlite.js');
+  const { crearRepositorioTokensRevocadosSqlite } = await import('./infra/sqlite/repositorioTokensRevocadosSqlite.js');
 
   const db = crearDbSqlite(cfg.sqlitePath);
   const repositorioProductos = crearRepositorioProductosSqlite(db);
@@ -63,40 +66,70 @@ async function crearReposSqlite(cfg = config) {
     repositorioAnulaciones: crearRepositorioAnulacionesSqlite(db),
     almacenIdempotencia: crearAlmacenIdempotenciaSqlite(db),
     repositorioDescuentos,
+    repositorioTokensRevocados: crearRepositorioTokensRevocadosSqlite(db),
     db,
+  };
+}
+
+async function crearReposPostgres(cfg = config) {
+  const { crearPoolPostgres } = await import('./infra/postgres/db.js');
+  const { crearRepositorioProductosPostgres } = await import('./infra/postgres/repositorioProductosPostgres.js');
+  const { crearRepositorioCajasPostgres } = await import('./infra/postgres/repositorioCajasPostgres.js');
+  const { crearRepositorioVentasPostgres } = await import('./infra/postgres/repositorioVentasPostgres.js');
+  const { crearRepositorioAnulacionesPostgres } = await import('./infra/postgres/repositorioAnulacionesPostgres.js');
+  const { crearAlmacenIdempotenciaPostgres } = await import('./infra/postgres/almacenIdempotenciaPostgres.js');
+  const { crearRepositorioDescuentosPostgres } = await import('./infra/postgres/repositorioDescuentosPostgres.js');
+  const { crearRepositorioTokensRevocadosPostgres } = await import('./infra/postgres/repositorioTokensRevocadosPostgres.js');
+  const { crearBloqueosPostgres } = await import('./infra/postgres/bloqueosPostgres.js');
+
+  const pool = await crearPoolPostgres(cfg.databaseUrl);
+  const repositorioProductos = crearRepositorioProductosPostgres(pool);
+  const repositorioDescuentos = crearRepositorioDescuentosPostgres(pool);
+
+  if ((await repositorioProductos.listar()).length === 0) {
+    for (const p of datosSemilla) await repositorioProductos.guardar(new Producto(p));
+  }
+  if ((await repositorioDescuentos.listar()).length === 0) {
+    for (const r of reglasDescuentoSemilla) await repositorioDescuentos.guardar(r);
+  }
+
+  return {
+    repositorioProductos,
+    repositorioCajas: crearRepositorioCajasPostgres(pool),
+    repositorioVentas: crearRepositorioVentasPostgres(pool),
+    repositorioAnulaciones: crearRepositorioAnulacionesPostgres(pool),
+    almacenIdempotencia: crearAlmacenIdempotenciaPostgres(pool),
+    repositorioDescuentos,
+    repositorioTokensRevocados: crearRepositorioTokensRevocadosPostgres(pool),
+    bloqueos: crearBloqueosPostgres(pool),
+    pool,
   };
 }
 
 export function crearComposicion(opciones = {}) {
   const cfg = { ...config, ...opciones };
-  const esSqlite = cfg.persistencia === 'sqlite';
-  const repos = esSqlite ? null : crearReposMemoria();
-  let reposPromise = esSqlite ? crearReposSqlite(cfg) : null;
+  const modo = cfg.persistencia;
+  const repos = modo === 'memoria' ? crearReposMemoria() : null;
+  let reposPromise = modo === 'sqlite' ? crearReposSqlite(cfg) : modo === 'postgres' ? crearReposPostgres(cfg) : null;
 
   async function obtenerRepos() {
     if (repos) return repos;
-    reposPromise ??= crearReposSqlite(cfg);
+    reposPromise ??= modo === 'postgres' ? crearReposPostgres(cfg) : crearReposSqlite(cfg);
     return reposPromise;
   }
 
   const generadorIds = crearGeneradorIds();
   const reloj = crearRelojSistema();
-  const bloqueos = crearBloqueosMemoria();
+  const bloqueosMemoria = crearBloqueosMemoria();
 
-  // Para modo sqlite, precargamos de forma lazy en la primera operación.
   let depsResueltas = repos
-    ? {
-        ...repos,
-        generadorIds,
-        reloj,
-        bloqueos,
-      }
+    ? { ...repos, generadorIds, reloj, bloqueos: bloqueosMemoria }
     : null;
 
   async function deps() {
     if (depsResueltas) return depsResueltas;
     const r = await obtenerRepos();
-    depsResueltas = { ...r, generadorIds, reloj, bloqueos };
+    depsResueltas = { ...r, generadorIds, reloj, bloqueos: r.bloqueos ?? bloqueosMemoria };
     return depsResueltas;
   }
 
@@ -107,15 +140,29 @@ export function crearComposicion(opciones = {}) {
     cerrarCaja: async (datos) => cerrarCaja(await deps(), datos),
     obtenerCajaActual: async (datos) => obtenerCajaActual(await deps(), datos),
     obtenerVenta: async (datos) => obtenerVenta(await deps(), datos),
-    listarProductos: async () => (await deps()).repositorioProductos.listar(),
-    listarVentas: async ({ usuario }) => {
-      const d = await deps();
-      if (usuario?.rol === 'supervisor') return d.repositorioVentas.listar();
-      if (usuario?.rol === 'cajero' && typeof usuario.id === 'string') {
-        return d.repositorioVentas.listarPorCajero(usuario.id);
-      }
-      throw new SinPermiso('No tenés permiso para listar ventas.');
+    listarProductos: async ({ limit = 50, offset = 0 } = {}) => {
+      const productos = await (await deps()).repositorioProductos.listar();
+      const inicio = Math.max(0, Number(offset) || 0);
+      const fin = inicio + Math.max(1, Math.min(200, Number(limit) || 50));
+      return productos.slice(inicio, fin);
     },
+    obtenerProductoPorId: async (id) => (await deps()).repositorioProductos.obtenerPorId(id),
+    guardarProducto: async (producto) => (await deps()).repositorioProductos.guardar(producto),
+    listarVentas: async ({ usuario, limit = 50, offset = 0 }) => {
+      const d = await deps();
+      let ventas;
+      if (usuario?.rol === 'supervisor') ventas = await d.repositorioVentas.listar();
+      else if (usuario?.rol === 'cajero' && typeof usuario.id === 'string') {
+        ventas = await d.repositorioVentas.listarPorCajero(usuario.id);
+      } else {
+        throw new SinPermiso('No tenés permiso para listar ventas.');
+      }
+      const inicio = Math.max(0, Number(offset) || 0);
+      const fin = inicio + Math.max(1, Math.min(200, Number(limit) || 50));
+      return ventas.slice(inicio, fin);
+    },
+    estaRevocadoToken: async (jti) => (await deps()).repositorioTokensRevocados.estaRevocado(jti),
+    revocarToken: async (jti, exp) => (await deps()).repositorioTokensRevocados.revocar(jti, exp),
     config: cfg,
     reloj,
   };

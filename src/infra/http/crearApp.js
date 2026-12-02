@@ -19,18 +19,23 @@ export function crearApp({
   obtenerCajaActual,
   obtenerVenta,
   listarProductos,
+  guardarProducto,
+  obtenerProductoPorId,
   listarVentas,
+  estaRevocadoToken,
+  revocarToken,
   config = configPorDefecto,
   reloj = crearRelojSistema(),
 }) {
   const app = express();
-  const autenticacion = crearAutenticacion({ config, reloj });
+  const autenticacion = crearAutenticacion({ config, reloj, estaRevocado: estaRevocadoToken });
 
   app.use((req, res, next) => {
     const inicio = Date.now();
     req.idCorrelacion = req.get('X-Correlation-Id')?.trim() || randomUUID();
     res.set('X-Correlation-Id', req.idCorrelacion);
     res.on('finish', () => {
+      if (config.logSilencioso) return;
       const duracionMs = Date.now() - inicio;
       console.log(
         JSON.stringify({
@@ -53,12 +58,12 @@ export function crearApp({
     res.json({ status: 'ok' });
   });
 
-  app.use('/auth', crearRutasAuth({ config, reloj }));
+  app.use('/auth', crearRutasAuth({ config, reloj, autenticacion, revocarToken }));
 
   app.use(
     '/productos',
     autenticacion,
-    crearRutasProductos({ listarProductos }),
+    crearRutasProductos({ listarProductos, guardarProducto, obtenerProductoPorId }),
   );
 
   app.use(
