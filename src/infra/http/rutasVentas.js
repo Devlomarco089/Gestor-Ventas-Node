@@ -30,7 +30,7 @@ function serializarAnulacion(anulacion) {
   };
 }
 
-export function crearRutasVentas({ registrarVenta, obtenerVenta, anularVenta }) {
+export function crearRutasVentas({ registrarVenta, obtenerVenta, anularVenta, listarVentas }) {
   const router = Router();
 
   router.post('/', async (req, res) => {
@@ -48,6 +48,15 @@ export function crearRutasVentas({ registrarVenta, obtenerVenta, anularVenta }) 
     }
 
     res.status(201).json(serializarVenta(venta));
+  });
+
+  router.get('/', async (req, res) => {
+    if (!listarVentas) {
+      res.status(501).json({ error: { codigo: 'NoImplementado', mensaje: 'Listado no disponible.' } });
+      return;
+    }
+    const ventas = await listarVentas({ usuario: req.usuario });
+    res.json(ventas.map(serializarVenta));
   });
 
   router.get('/:id', async (req, res) => {

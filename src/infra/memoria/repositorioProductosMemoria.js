@@ -17,5 +17,9 @@ export function crearRepositorioProductosMemoria(productosIniciales = []) {
     async guardar(producto) {
       productos.set(producto.id, producto);
     },
+
+    listar() {
+      return [...productos.values()];
+    },
   };
 }
